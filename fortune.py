@@ -77,18 +77,27 @@ class FortuneService:
         lock = self.user_locks.setdefault(key, asyncio.Lock())
         async with lock:
             record = await self.store.get(platform, user_id, today)
-            count = record["redraw_count"] if record else 0
             if redraw:
-                if self.settings["redraw_limit"] == 0:
-                    return self.settings["redraw_empty_message"]
                 if record is None:
                     return "你今天还没抽过运势呢！请先发送【运势】。"
-                if count >= self.settings["redraw_limit"]:
+                if record["redraw_count"] >= self.settings["redraw_limit"]:
                     return self.settings["redraw_empty_message"]
-                count += 1
             fortune = record["fortune_data"] if record and not redraw else self.catalog.pick()
             image = await self.renderer.card(fortune, name, today, avatar_url)
             if record is None or redraw:
-                # 绘制成功后计入次数，网络或字体错误直接交给命令入口报告。
-                await self.store.save(platform, user_id, today, fortune, count)
+                saved = await self.store.save(
+                    platform,
+                    user_id,
+                    today,
+                    fortune,
+                    redraw=redraw,
+                    redraw_limit=self.settings["redraw_limit"],
+                )
+                if not saved:
+                    if redraw:
+                        return self.settings["redraw_empty_message"]
+                    record = await self.store.get(platform, user_id, today)
+                    if record is None:
+                        raise RuntimeError("首次抽签保存后未找到当日运势记录")
+                    return await self.renderer.card(record["fortune_data"], name, today, avatar_url)
             return image

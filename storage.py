@@ -34,22 +34,37 @@ class FortuneStore:
             return None
         return {"fortune_data": json.loads(row[0]), "redraw_count": row[1]}
 
-    async def save(self, platform: str, user_id: str, day: date, fortune: dict, redraw_count: int):
+    async def save(
+        self,
+        platform: str,
+        user_id: str,
+        day: date,
+        fortune: dict,
+        *,
+        redraw: bool = False,
+        redraw_limit: int = 0,
+    ) -> bool:
+        fortune_json = json.dumps(fortune, ensure_ascii=False)
+        created_at = datetime.now().isoformat()
         async with self.lock:
-            await self.connection.execute(
-                "INSERT INTO fortunes VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(day, platform, user_id) DO UPDATE SET "
-                "fortune=excluded.fortune, redraw_count=excluded.redraw_count, created_at=excluded.created_at",
-                (
-                    day.isoformat(),
-                    platform,
-                    user_id,
-                    json.dumps(fortune, ensure_ascii=False),
-                    redraw_count,
-                    datetime.now().isoformat(),
-                ),
-            )
+            if redraw:
+                # 仅成功保存悔签时递增，并在同一条语句中检查额度。
+                async with self.connection.execute(
+                    "UPDATE fortunes SET fortune=?, redraw_count=redraw_count+1, created_at=? "
+                    "WHERE day=? AND platform=? AND user_id=? AND redraw_count < ?",
+                    (fortune_json, created_at, day.isoformat(), platform, user_id, redraw_limit),
+                ) as cursor:
+                    saved = cursor.rowcount == 1
+            else:
+                # 首次抽签固定为 0 次悔签，重复抽签保留已有记录和次数。
+                async with self.connection.execute(
+                    "INSERT INTO fortunes (day, platform, user_id, fortune, redraw_count, created_at) "
+                    "VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(day, platform, user_id) DO NOTHING",
+                    (day.isoformat(), platform, user_id, fortune_json, created_at),
+                ) as cursor:
+                    saved = cursor.rowcount == 1
             await self.connection.commit()
+        return saved
 
     async def cleanup(self, today: date, keep_days: int) -> int:
         cutoff = today - timedelta(days=keep_days - 1)

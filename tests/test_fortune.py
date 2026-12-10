@@ -16,7 +16,7 @@ from astrwishs.draw import FortuneRenderer, wrap_text
 from astrwishs.fortune import FortuneCatalog, FortuneService
 from astrwishs.storage import FortuneStore
 
-WORK = ROOT.parent / ".work" / "tests"
+WORK = ROOT / ".work" / "tests"
 
 
 @pytest.fixture
@@ -111,6 +111,38 @@ def test_concurrent_draw_redraw_restart_and_platform_isolation(resources):
             with Image.open(BytesIO(original)) as image:
                 with Image.open(STATIC_DIR / "backgroundFolder" / "miao.jpg") as source:
                     assert image.size == source.size
+        finally:
+            await renderer.close()
+            await store.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("limit", [0, 1, 2])
+def test_redraw_limit_counts_only_redraws(resources, limit):
+    directory, settings = resources
+    settings = Settings({**settings.values, "redraw_limit": limit})
+
+    async def run():
+        store = FortuneStore(directory)
+        await store.open()
+        renderer = FortuneRenderer(settings)
+        service = FortuneService(settings, store, renderer)
+        try:
+            assert isinstance(await service.draw("webchat", "jiang068", "jiang068"), bytes)
+            first = await store.get("webchat", "jiang068", date.today())
+            assert first["redraw_count"] == 0
+            assert isinstance(await service.draw("webchat", "jiang068", "jiang068"), bytes)
+            assert await store.get("webchat", "jiang068", date.today()) == first
+            for used in range(1, limit + 1):
+                result = await service.draw("webchat", "jiang068", "jiang068", redraw=True)
+                assert isinstance(result, bytes)
+                record = await store.get("webchat", "jiang068", date.today())
+                assert record["redraw_count"] == used
+            result = await service.draw("webchat", "jiang068", "jiang068", redraw=True)
+            assert result == settings["redraw_empty_message"]
+            record = await store.get("webchat", "jiang068", date.today())
+            assert record["redraw_count"] == limit
         finally:
             await renderer.close()
             await store.close()

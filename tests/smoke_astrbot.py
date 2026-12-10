@@ -17,7 +17,7 @@ SOURCE = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--archive", type=Path)
 args = parser.parse_args()
-PROJECT = SOURCE.parent
+PROJECT = SOURCE
 RUNTIME = PROJECT / ".work" / f"astrbot-integration-{uuid4().hex}"
 RUNTIME.mkdir(parents=True)
 os.environ["ASTRBOT_ROOT"] = str(RUNTIME)
@@ -32,11 +32,9 @@ if args.archive:
     shutil.copyfile(args.archive, ARCHIVE)
 else:
     with ZipFile(ARCHIVE, "w", ZIP_DEFLATED) as archive:
-        for path in SOURCE.rglob("*"):
-            if path.is_file() and not any(
-                part.startswith(".") or part == "__pycache__"
-                for part in path.relative_to(SOURCE).parts
-            ):
+        paths = [*SOURCE.iterdir(), *(SOURCE / "data").rglob("*"), *(SOURCE / "tests").glob("*.py")]
+        for path in paths:
+            if path.is_file() and not path.name.startswith("."):
                 archive.write(path, path.relative_to(SOURCE).as_posix())
 BACKGROUNDS = RUNTIME / "backgrounds"
 BACKGROUNDS.mkdir(exist_ok=True)
@@ -64,6 +62,7 @@ from astrbot.core.platform.sources.qqofficial_webhook.qo_webhook_event import (
 from astrbot.core.star.filter.permission import PermissionTypeFilter
 from astrbot.core.star.filter.regex import RegexFilter
 from astrbot.core.star.star_handler import star_handlers_registry
+from astrbot.dashboard.services.config_service import ConfigFileService
 from botpy import Client, Intents
 
 schema = json.loads((SOURCE / "_conf_schema.json").read_text(encoding="utf-8"))
@@ -177,10 +176,11 @@ async def main():
             "PASS: all 14 command names, bare and slash forms, group/private wake checks and administrator access"
         )
 
-        async def dispatch(command):
+        async def dispatch(command, platform_id="webchat"):
             pipeline_config["wake_prefix"] = ["/"]
             pipeline_config["admins_id"] = []
             incoming = event(command, group=True)
+            incoming.platform_meta.id = platform_id
             await waking.process(incoming)
             active = selected(incoming)
             assert len(active) == 1
@@ -319,6 +319,35 @@ async def main():
         assert isinstance(result[0].chain[0], Image)
         print(
             "PASS: all 11 configuration fields applied through actual plugin reload and resources closed"
+        )
+        config_service = ConfigFileService(core)
+        for limit in (0, 1, 2):
+            metadata = next(
+                item for item in core.star_context.get_all_stars() if item.name == PLUGIN_NAME
+            )
+            updated = dict(metadata.config)
+            updated["redraw_limit"] = limit
+            await config_service.save_plugin_configs(updated, PLUGIN_NAME)
+            plugin = next(
+                item.star_cls
+                for item in core.star_context.get_all_stars()
+                if item.name == PLUGIN_NAME
+            )
+            assert plugin.settings["redraw_limit"] == limit
+            platform_id = f"redraw-limit-{limit}"
+            result = await dispatch("运势", platform_id)
+            assert isinstance(result[0].chain[0], Image)
+            first = await plugin.store.get(platform_id, "jiang068", date.today())
+            assert first["redraw_count"] == 0
+            for used in range(1, limit + 1):
+                result = await dispatch("悔签", platform_id)
+                assert isinstance(result[0].chain[0], Image)
+                record = await plugin.store.get(platform_id, "jiang068", date.today())
+                assert record["redraw_count"] == used
+            result = await dispatch("悔签", platform_id)
+            assert result[0].chain[0].text == plugin.settings["redraw_empty_message"]
+        print(
+            "PASS: actual dashboard save/reload with limits 0, 1 and 2 allows exactly 0, 1 and 2 redraws"
         )
     finally:
         await core.stop()
