@@ -46,6 +46,8 @@ from astrbot.core import LogBroker, astrbot_config, db_helper
 from astrbot.core.config import AstrBotConfig
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.message.components import At, Image, Plain, Reply
+from astrbot.core.pipeline.context import PipelineContext
+from astrbot.core.pipeline.waking_check.stage import WakingCheckStage
 from astrbot.core.platform.astr_message_event import AstrMessageEvent
 from astrbot.core.platform.astrbot_message import AstrBotMessage, MessageMember
 from astrbot.core.platform.message_type import MessageType
@@ -59,8 +61,8 @@ from astrbot.core.platform.sources.qqofficial.qqofficial_platform_adapter import
 from astrbot.core.platform.sources.qqofficial_webhook.qo_webhook_event import (
     QQOfficialWebhookMessageEvent,
 )
-from astrbot.core.star.filter.command import CommandFilter
 from astrbot.core.star.filter.permission import PermissionTypeFilter
+from astrbot.core.star.filter.regex import RegexFilter
 from astrbot.core.star.star_handler import star_handlers_registry
 from botpy import Client, Intents
 
@@ -88,7 +90,6 @@ def event(command, components=None, admin=False, group=False):
     result = AstrMessageEvent(
         command, message, PlatformMetadata("webchat", "WebChat", "webchat"), "jiang068"
     )
-    result.is_at_or_wake_command = True
     if admin:
         result.role = "admin"
     return result
@@ -113,50 +114,92 @@ async def main():
             for handler in star_handlers_registry
             if "astrwishs" in handler.handler_full_name
         ]
-        expected = {
-            "运势",
-            "jrys",
-            "今日运势",
-            "抽签",
-            "毁签",
-            "悔签",
-            "重抽",
-            "逆天改命",
-            "运势背景图",
-            "运势背景",
-            "运势图",
-            "清理运势记录",
-            "查看运势等级",
+        commands = {
+            "get_fortune": ("运势", "jrys", "今日运势", "抽签"),
+            "redraw_fortune": ("毁签", "悔签", "重抽", "逆天改命"),
+            "send_fortune_bg": ("运势背景图", "运势背景", "运势图", "背景图"),
+            "clean_fortune_records": ("清理运势记录",),
+            "view_fortune_levels": ("查看运势等级",),
         }
-        actual = set()
+        admin_handlers = {"clean_fortune_records", "view_fortune_levels"}
         for handler in handlers:
-            for handler_filter in handler.event_filters:
-                if isinstance(handler_filter, CommandFilter):
-                    for name in handler_filter.get_complete_command_names():
-                        assert handler_filter.filter(event(name), astrbot_config)
-                        actual.add(name)
-                if isinstance(handler_filter, PermissionTypeFilter):
-                    assert not handler_filter.filter(event("查看运势等级"), astrbot_config)
-                    assert handler_filter.filter(event("查看运势等级", admin=True), astrbot_config)
-        assert actual == expected
-        print("PASS: all 13 commands and administrator permission filters")
-        first = [result async for result in plugin.get_fortune(event("运势"))]
+            assert any(isinstance(item, RegexFilter) for item in handler.event_filters)
+            if handler.handler_name in admin_handlers:
+                assert any(isinstance(item, PermissionTypeFilter) for item in handler.event_filters)
+        pipeline_config = AstrBotConfig(
+            str(RUNTIME / "pipeline_config.json"), default_config=dict(astrbot_config)
+        )
+        pipeline_config["plugin_set"] = [PLUGIN_NAME]
+        pipeline_config["platform_settings"]["no_permission_reply"] = False
+        waking = WakingCheckStage()
+        await waking.initialize(PipelineContext(pipeline_config, core.plugin_manager, "default"))
+
+        def selected(incoming):
+            return [
+                item
+                for item in incoming.get_extra("activated_handlers", [])
+                if PLUGIN_NAME in item.handler_module_path
+            ]
+
+        for prefixes in (["/"], []):
+            pipeline_config["wake_prefix"] = prefixes
+            for group in (False, True):
+                for prefix in ("", "/"):
+                    for handler_name, names in commands.items():
+                        for name in names:
+                            pipeline_config["admins_id"] = (
+                                ["jiang068"] if handler_name in admin_handlers else []
+                            )
+                            incoming = event(prefix + name, group=group)
+                            assert not incoming.is_at_or_wake_command
+                            await waking.process(incoming)
+                            assert [item.handler_name for item in selected(incoming)] == [
+                                handler_name
+                            ]
+                            assert incoming.is_wake
+                            if handler_name in admin_handlers:
+                                pipeline_config["admins_id"] = []
+                                denied = event(prefix + name, group=group)
+                                await waking.process(denied)
+                                assert not selected(denied)
+                                assert denied.is_stopped()
+                    for name in commands["send_fortune_bg"]:
+                        incoming = event(prefix + name, [At(qq="jiang068")], group=group)
+                        await waking.process(incoming)
+                        assert [item.handler_name for item in selected(incoming)] == [
+                            "send_fortune_bg"
+                        ]
+                    for text in ("帮我看看运势", "今日运势很好", "背景图片", "运势图集"):
+                        incoming = event(prefix + text, group=group)
+                        await waking.process(incoming)
+                        assert not selected(incoming)
+        print(
+            "PASS: all 14 command names, bare and slash forms, group/private wake checks and administrator access"
+        )
+
+        async def dispatch(command):
+            pipeline_config["wake_prefix"] = ["/"]
+            pipeline_config["admins_id"] = []
+            incoming = event(command, group=True)
+            await waking.process(incoming)
+            active = selected(incoming)
+            assert len(active) == 1
+            return [result async for result in active[0].handler(incoming)]
+
+        first = await dispatch("运势")
         assert isinstance(first[0].chain[0], Image)
         data = base64.b64decode(first[0].chain[0].file.removeprefix("base64://"))
         with PILImage.open(BytesIO(data)) as image:
             assert image.size == (1080, 1920)
         (RUNTIME / "fortune-card.jpg").write_bytes(data)
         record = await plugin.store.get("webchat", "jiang068", date.today())
-        repeated = [result async for result in plugin.get_fortune(event("今日运势"))]
+        repeated = await dispatch("今日运势")
         assert isinstance(repeated[0].chain[0], Image)
         assert await plugin.store.get("webchat", "jiang068", date.today()) == record
-        for method, name in (
-            (plugin.send_fortune_bg, "运势背景图"),
-            (plugin.redraw_fortune, "悔签"),
-        ):
-            result = [item async for item in method(event(name))]
+        for name in ("背景图", "悔签"):
+            result = await dispatch(name)
             assert isinstance(result[0].chain[0], Image)
-        exhausted = [result async for result in plugin.redraw_fortune(event("重抽"))]
+        exhausted = await dispatch("重抽")
         assert exhausted[0].chain[0].text == plugin.settings["redraw_empty_message"]
         assert (
             plugin.target_user(

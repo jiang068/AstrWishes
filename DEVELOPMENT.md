@@ -6,8 +6,8 @@
 
 | GsCore 用法 | AstrBot 实现 |
 | --- | --- |
-| `SV` 注册处理函数 | `main.py` 中继承 `Star`，使用 `filter.command` |
-| `on_fullmatch`、`on_command` 别名 | `filter.command(..., alias={...})`，遵循框架唤醒前缀 |
+| `SV` 注册处理函数 | `main.py` 中继承 `Star`，使用 `filter.regex` |
+| `on_fullmatch`、`on_command` 别名 | 正则匹配命令与别名，支持直接发送及 `/` 前缀 |
 | `bot.send` | `event.plain_result`、`event.chain_result`、`Image.fromBytes` |
 | `ev.user_pm` | `filter.permission_type(filter.PermissionType.ADMIN)` |
 | `StringConfig`、`Gs*Config` | `_conf_schema.json` 与构造函数注入的 `AstrBotConfig` |
@@ -15,6 +15,8 @@
 | `ev.at_list`、`ev.reply` | `At`、`Reply` 消息组件 |
 
 数据目录使用 `astrbot.core.utils.astrbot_path.get_astrbot_data_path()`，兼容 AstrBot 4.26.7 及以上版本。
+
+命令使用正则触发器独立匹配，管理入口同时保留 `PermissionType.ADMIN` 过滤器。测试通过实际 `WakingCheckStage` 检查群聊、私聊、空唤醒词列表及默认 `/` 配置下的触发与权限。
 
 用户头像先读取 `event.get_extra("sender_avatar")` 和原始消息头像。QQ 官方事件及继承它的 Webhook 事件提供 `get_user_info()` 时直接调用，复用框架的鉴权、接口和响应处理。4.26.7 使用平台实例的 AppID 与用户 OpenID 生成 QQ 头像地址。私聊背景查询使用 `event.is_private_chat()` 判断场景。
 

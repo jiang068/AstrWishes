@@ -75,12 +75,12 @@ class AstrWishs(Star):
             return event.plain_result(result)
         return event.chain_result([Image.fromBytes(result)])
 
-    @filter.command("运势", alias={"jrys", "今日运势", "抽签"})
+    @filter.regex(r"^/?(?:运势|jrys|今日运势|抽签)$")
     async def get_fortune(self, event: AstrMessageEvent):
         """查看自己的今日运势卡片。"""
         yield await self.draw_result(event, False)
 
-    @filter.command("毁签", alias={"悔签", "重抽", "逆天改命"})
+    @filter.regex(r"^/?(?:毁签|悔签|重抽|逆天改命)$")
     async def redraw_fortune(self, event: AstrMessageEvent):
         """在每日次数内重新抽取运势。"""
         yield await self.draw_result(event, True)
@@ -107,7 +107,7 @@ class AstrWishs(Star):
                 return None
         return event.get_sender_id()
 
-    @filter.command("运势背景图", alias={"运势背景", "运势图"})
+    @filter.regex(r"^/?(?:运势背景图|运势背景|运势图|背景图)(?=$|\s|<@|<qqbot-at-user\b)")
     async def send_fortune_bg(self, event: AstrMessageEvent):
         """获取自己的背景图，或使用 @ 查询他人的背景图。"""
         event.stop_event()
@@ -132,7 +132,7 @@ class AstrWishs(Star):
             yield event.plain_result(f"获取背景图失败：{error}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("清理运势记录")
+    @filter.regex(r"^/?清理运势记录$")
     async def clean_fortune_records(self, event: AstrMessageEvent):
         """管理员清理超过保存期限的运势记录。"""
         event.stop_event()
@@ -140,7 +140,7 @@ class AstrWishs(Star):
         yield event.plain_result(f"清理完成，共删除 {count} 条过期记录。")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("查看运势等级")
+    @filter.regex(r"^/?查看运势等级$")
     async def view_fortune_levels(self, event: AstrMessageEvent):
         """管理员查看各星级的实际抽中概率。"""
         event.stop_event()
