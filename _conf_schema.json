@@ -1,0 +1,43 @@
+{
+  "keep_days": {
+    "type": "int", "description": "记录保存天数", "default": 7,
+    "hint": "保留今天及此前指定天数范围内的记录，范围 1 至 365。"
+  },
+  "enable_auto_cleanup": {
+    "type": "bool", "description": "每天首次抽签时清理过期记录", "default": true
+  },
+  "footer_text": {
+    "type": "string", "description": "卡片页脚文字", "default": "仅供娱乐哦 | AstrBot & AstrWishs"
+  },
+  "panel_opacity": {
+    "type": "int", "description": "毛玻璃面板不透明度", "default": 120,
+    "slider": {"min": 0, "max": 255, "step": 1}
+  },
+  "redraw_limit": {
+    "type": "int", "description": "每人每日悔签次数", "default": 1,
+    "slider": {"min": 0, "max": 10, "step": 1}
+  },
+  "redraw_empty_message": {
+    "type": "string", "description": "悔签次数耗尽提示", "default": "你的悔签次数已用完，请明天再来吧！"
+  },
+  "font_path": {
+    "type": "string", "description": "自定义中文字体路径", "default": "",
+    "hint": "留空使用随附字体；支持 TTF、OTF、TTC，相对路径以本插件目录为起点。字体应包含签文、中文标点和 ★☆。"
+  },
+  "custom_json_path": {
+    "type": "string", "description": "自定义签文 JSON 路径", "default": "",
+    "hint": "留空使用 data/jrys.json；相对路径以本插件目录为起点。"
+  },
+  "custom_bg_path": {
+    "type": "string", "description": "自定义背景图目录", "default": "",
+    "hint": "留空使用 data/backgroundFolder；支持本地图片和每行一个 HTTP/HTTPS 图片地址的 TXT 文件，相对路径以本插件目录为起点。"
+  },
+  "enable_qq_avatar": {
+    "type": "bool", "description": "显示用户头像", "default": true,
+    "hint": "读取 AstrBot 提供的 sender_avatar；QQ 官方接入通过事件的 get_user_info 查询缺失头像，OneBot v11 使用 QQ 头像。关闭后显示名称首字。"
+  },
+  "fortune_levels": {
+    "type": "list", "description": "星级与抽中概率", "default": ["0:3", "1:5", "2:7", "3:10", "4:20", "5:25", "6:20", "7:10"],
+    "hint": "格式为 星级:概率，星级范围 0 至 7，支持中文冒号；总和按比例计算，概率为 0 的星级停用。"
+  }
+}

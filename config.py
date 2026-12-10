@@ -1,41 +1,57 @@
-from typing import Dict
+import json
+import math
+from collections.abc import Mapping
 from pathlib import Path
-from gsuid_core.data_store import get_res_path
-from gsuid_core.utils.plugins_config.gs_config import StringConfig
-from gsuid_core.utils.plugins_config.models import GSC, GsStrConfig, GsBoolConfig, GsIntConfig, GsListStrConfig
 
-STATIC_DIR = Path(__file__).parent / 'data'
-USER_DATA_DIR = get_res_path('GsJrys')
+ROOT = Path(__file__).resolve().parent
+STATIC_DIR = ROOT / "data"
 
-CONFIG_DEFAULT: Dict[str, GSC] = {
-    'keep_days': GsIntConfig('记录保存天数', '超期的记录将被自动清理以节省空间', 7, 365),
-    'enable_auto_cleanup': GsBoolConfig('启用自动清理', '每天有人抽签时顺手清理过期文件', True),
 
-    'footer_text': GsStrConfig('卡片页脚文字', '显示在底部的说明', '仅供娱乐哦 | GsCore & GsJrys'),
-    'panel_opacity': GsIntConfig('黑框不透明度', '毛玻璃黑底的不透明度(0-255，越小越透明)', 120, 255),
+def resolve_path(value: str, default: Path) -> Path:
+    value = value.strip().strip("\"'")
+    path = Path(value).expanduser() if value else default
+    return (ROOT / path).resolve() if not path.is_absolute() else path.resolve()
 
-    'redraw_limit': GsIntConfig('每日悔签次数', '每人每天可以重新抽取运势的次数，0为不可悔签', 1, 10),
-    'redraw_empty_message': GsStrConfig('悔签次数耗尽提示', '悔签次数用完时的回复文本', '你的悔签次数已用完，请明天再来吧！'),
 
-    'custom_json_path': GsStrConfig('自定义运势文案路径', '可填写绝对路径或相对路径(相对于GsJrys根目录)。留空则使用默认的 data/jrys.json', ''),
-    
-    'custom_bg_path': GsStrConfig('自定义背景图目录', '可填写绝对路径或相对路径(相对于GsJrys根目录)。留空则使用默认的 data/backgroundFolder', ''),
+class Settings:
+    def __init__(self, config: Mapping):
+        schema = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
+        self.values = {key: field["default"] for key, field in schema.items()}
+        self.values.update(config)
+        for name, low, high in (
+            ("keep_days", 1, 365),
+            ("panel_opacity", 0, 255),
+            ("redraw_limit", 0, 10),
+        ):
+            value = self.values[name]
+            if type(value) is not int or not low <= value <= high:
+                raise ValueError(f"{name} 应为 {low} 至 {high} 的整数")
+        for name in ("enable_auto_cleanup", "enable_qq_avatar"):
+            if type(self.values[name]) is not bool:
+                raise ValueError(f"{name} 应为布尔值")
+        self.font_path = resolve_path(
+            self.values["font_path"], STATIC_DIR / "AaTianMeiXinDongNaiLaoTi-2.ttf"
+        )
+        self.json_path = resolve_path(self.values["custom_json_path"], STATIC_DIR / "jrys.json")
+        self.bg_path = resolve_path(self.values["custom_bg_path"], STATIC_DIR / "backgroundFolder")
+        self.levels = self.parse_levels()
 
-    'fortune_levels': GsListStrConfig(
-        '运势概率与星级配置',
-        '格式 => 星级(0-7):抽中概率(%)。例如 7:10 表示7星概率为10%。即使打成中文冒号系统也会自动修复！',
-        [
-            '0:3',
-            '1:5', 
-            '2:7',
-            '3:10',
-            '4:20',
-            '5:25',
-            '6:20',
-            '7:10'
-        ]
-    )
-}
+    def __getitem__(self, key):
+        return self.values[key]
 
-CONFIG_PATH = USER_DATA_DIR / 'config.json'
-jrys_config = StringConfig('GsJrys', CONFIG_PATH, CONFIG_DEFAULT)
+    def parse_levels(self) -> list[tuple[int, float]]:
+        levels = []
+        seen = set()
+        for item in self.values["fortune_levels"]:
+            level, weight = str(item).replace("：", ":").split(":")
+            level, weight = int(level), float(weight)
+            if level in seen or not 0 <= level <= 7:
+                raise ValueError("星级应为 0 至 7 的整数，每个星级只配置一次")
+            if not math.isfinite(weight) or weight < 0:
+                raise ValueError("运势概率应为有限的非负数")
+            seen.add(level)
+            levels.append((level, weight))
+        total = sum(weight for _, weight in levels)
+        if not levels or not math.isfinite(total) or total <= 0:
+            raise ValueError("运势概率总和应大于 0 且为有限数值")
+        return levels
