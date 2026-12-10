@@ -14,7 +14,9 @@
 | `get_res_path` 中的每日 JSON | AstrBot 数据目录内的 SQLite 记录 |
 | `ev.at_list`、`ev.reply` | `At`、`Reply` 消息组件 |
 
-用户头像先读取 `event.get_extra("sender_avatar")`。QQ 官方事件及继承它的 Webhook 事件在缺失头像时调用 `event.get_user_info()`，复用框架的鉴权、接口和响应处理。私聊背景查询使用 `event.is_private_chat()` 判断场景。
+数据目录使用 `astrbot.core.utils.astrbot_path.get_astrbot_data_path()`，兼容 AstrBot 4.26.7 及以上版本。
+
+用户头像先读取 `event.get_extra("sender_avatar")` 和原始消息头像。QQ 官方事件及继承它的 Webhook 事件提供 `get_user_info()` 时直接调用，复用框架的鉴权、接口和响应处理。4.26.7 使用平台实例的 AppID 与用户 OpenID 生成 QQ 头像地址。私聊背景查询使用 `event.is_private_chat()` 判断场景。
 
 事件、消息、配置和持久化分别参考官方文档：[处理消息事件](https://docs.astrbot.app/dev/star/guides/listen-message-event.html)、[发送消息](https://docs.astrbot.app/dev/star/guides/send-message.html)、[插件配置](https://docs.astrbot.app/dev/star/guides/plugin-config.html)、[插件存储](https://docs.astrbot.app/dev/star/guides/storage.html)。
 
@@ -44,7 +46,7 @@ ruff format --check astrwishs
 
 测试直接使用随附的真实签文、背景图片、中文字体和 SQLite 文件。测试产物放在父目录的 `.work/` 中。
 
-`smoke_astrbot.py` 在 `.work/` 的独立运行目录启动 AstrBot 4.30.3 核心生命周期，通过真实 ZIP 安装入口检查依赖并加载插件，验证全部命令别名、管理员权限、卡片与背景图片消息、每日记录、悔签次数、提及和引用。同时验证 QQ 官方 WebSocket 与 Webhook 事件的头像、私聊背景查询及 11 项配置保存重载。可通过 `--archive 安装包路径` 指定需要验证的 ZIP 文件。
+`smoke_astrbot.py` 在 `.work/` 的独立运行目录启动实际安装的 AstrBot 核心生命周期，通过真实 ZIP 安装入口检查依赖并加载插件，验证全部命令别名、管理员权限、卡片与背景图片消息、每日记录、悔签次数、提及和引用。同时验证 QQ 官方 WebSocket 与 Webhook 事件的头像、私聊背景查询及 11 项配置保存重载。可通过 `--archive 安装包路径` 指定需要验证的 ZIP 文件。验证版本为 4.26.7 和 4.30.3。
 
 测试使用本地资源与真实框架对象。QQ 官方 `get_user_info()` 的在线鉴权及消息收发需要运行环境配置相应平台账户。
 

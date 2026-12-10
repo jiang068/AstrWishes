@@ -4,7 +4,7 @@
 
 ## 安装
 
-1. 使用 AstrBot 4.30.3 或更新的 4.x 版本。
+1. 使用 AstrBot 4.26.7 或更新的 4.x 版本。
 2. 在 AstrBot 管理面板打开「插件 → 安装插件（+）→ 从链接安装」，填入本插件的 Git 仓库地址。
 3. 等待 AstrBot 自动下载插件、安装依赖并加载，在插件页面找到「每日运势 AstrWishs」。
 4. 发送 `/运势` 获取卡片。
@@ -45,7 +45,7 @@
 | 自定义背景目录 | 留空使用 `data/backgroundFolder` |
 | 显示用户头像 | 开启，读取 AstrBot 提供的头像；关闭后显示名称首字 |
 
-QQ 官方 WebSocket 和 Webhook 接入均复用 AstrBot 的 `sender_avatar` 和 `get_user_info()`。平台没有提供头像时显示名称首字。
+QQ 官方 WebSocket 和 Webhook 接入均读取 AstrBot 或原始消息提供的头像。框架提供 `get_user_info()` 时直接调用；旧版框架通过平台已配置的 AppID 和用户 OpenID 获取头像。
 
 概率格式为 `星级:权重`，支持中文冒号。星级范围为 0 至 7，权重按比例计算，设为 0 可停用该星级。
 

@@ -1,5 +1,5 @@
 -r requirements.txt
-astrbot==4.30.3
+astrbot==4.26.7
 fonttools>=4.0.0
 pytest>=8.0.0
 ruff>=0.11.0

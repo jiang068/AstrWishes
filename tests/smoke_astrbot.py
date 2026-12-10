@@ -51,6 +51,11 @@ from astrbot.core.platform.astrbot_message import AstrBotMessage, MessageMember
 from astrbot.core.platform.message_type import MessageType
 from astrbot.core.platform.platform_metadata import PlatformMetadata
 from astrbot.core.platform.sources.qqofficial.qqofficial_message_event import QQOfficialMessageEvent
+from astrbot.core.platform.sources.qqofficial.qqofficial_platform_adapter import (
+    PatchedC2CMessage,
+    PatchedGroupMessage,
+    QQOfficialPlatformAdapter,
+)
 from astrbot.core.platform.sources.qqofficial_webhook.qo_webhook_event import (
     QQOfficialWebhookMessageEvent,
 )
@@ -60,6 +65,7 @@ from astrbot.core.star.star_handler import star_handlers_registry
 from botpy import Client, Intents
 
 schema = json.loads((SOURCE / "_conf_schema.json").read_text(encoding="utf-8"))
+(RUNTIME / "data" / "config").mkdir(parents=True, exist_ok=True)
 config = AstrBotConfig(
     str(RUNTIME / "data" / "config" / f"{PLUGIN_NAME}_config.json"), schema=schema
 )
@@ -199,6 +205,39 @@ async def main():
                 assert plugin.target_user(group_event) == official.get_sender_id()
                 images = [item async for item in plugin.send_fortune_bg(group_event)]
                 assert isinstance(images[0].chain[0], Image)
+                for source_class, message_type, sender_field in (
+                    (PatchedGroupMessage, MessageType.GROUP_MESSAGE, "member_openid"),
+                    (PatchedC2CMessage, MessageType.FRIEND_MESSAGE, "user_openid"),
+                ):
+                    source = source_class(
+                        bot.api,
+                        None,
+                        {
+                            "id": "运势背景图",
+                            "content": "<@astrbot> 运势背景图 <@jiang068>",
+                            "group_openid": "astrwishs",
+                            "author": {
+                                sender_field: "jiang068",
+                                "avatar": str(BACKGROUNDS / "miao.jpg"),
+                            },
+                            "mentions": [
+                                {"id": "astrbot", "is_you": True},
+                                {"id": "jiang068"},
+                            ],
+                        },
+                    )
+                    parsed = await QQOfficialPlatformAdapter._parse_from_qqofficial(
+                        source, message_type
+                    )
+                    parsed.session_id = parsed.group_id or parsed.sender.user_id
+                    native = event_class(
+                        parsed.message_str, parsed, official.platform_meta, parsed.session_id, bot
+                    )
+                    native.set_extra("sender_avatar", "")
+                    assert await plugin.avatar_url(native) == str(BACKGROUNDS / "miao.jpg")
+                    assert plugin.target_user(native) == "jiang068"
+                    images = [item async for item in plugin.send_fortune_bg(native)]
+                    assert isinstance(images[0].chain[0], Image)
                 print(
                     f"PASS: {platform_name} sender_avatar, opaque user ID, C2C background and group mentions"
                 )

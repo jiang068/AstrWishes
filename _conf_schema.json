@@ -34,7 +34,7 @@
   },
   "enable_qq_avatar": {
     "type": "bool", "description": "显示用户头像", "default": true,
-    "hint": "读取 AstrBot 提供的 sender_avatar；QQ 官方接入通过事件的 get_user_info 查询缺失头像，OneBot v11 使用 QQ 头像。关闭后显示名称首字。"
+    "hint": "读取 AstrBot 或原始消息提供的头像；QQ 官方接入使用框架提供的用户信息接口，旧版使用平台 AppID 与用户 OpenID 获取头像。关闭后显示名称首字。"
   },
   "fortune_levels": {
     "type": "list", "description": "星级与抽中概率", "default": ["0:3", "1:5", "2:7", "3:10", "4:20", "5:25", "6:20", "7:10"],

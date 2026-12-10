@@ -1,7 +1,7 @@
 name: astrbot_plugin_astrwishs
 display_name: 每日运势 AstrWishs
 desc: 每日运势卡片、限次悔签、背景图查询与自定义中文字体。
-version: "1.0.1"
+version: "1.0.2"
 author: jiang068
-astrbot_version: ">=4.30.3,<5"
+astrbot_version: ">=4.26.7,<5"
 category: entertainment
